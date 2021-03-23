@@ -1,5 +1,69 @@
 Unified Data Accessor by ATheory
- [ATheory.UnifiedAccess.Data]
+// A complete sample
 
+    // The entity 
+    [Table("author", Schema = "dbo")]
+    public class Author
+    {
+        public int Id { get; set; }
 
+        [Column("name")]
+        public string Name { get; set; }
 
+        public string description { get; set; }
+        public DateTime? datemod { get; set; }
+        public decimal? amount { get; set; }
+        public int index { get; set; }
+    }
+
+    public class SampleClass
+    {
+        public SampleClass()
+        {
+            Prepare();
+        }
+
+        IGateway factory;
+
+        // This method registers two providers that have same type of Entity, they could've two 
+        // different entity types it wouldn't matter at all. And that’s all.
+        void Prepare()
+        {
+            factory = EntityUnifier.Factory()
+                /* Registering a SQL Server provider */
+                .UseDefaultContext(Connection.CreateSqlServer("sql-server", "sql-db", "sa", "admin"),"sql-context")
+                .Register<Author>()
+                /* Registering a Mongo provider */
+                .UseDefaultContext(Connection.CreateMongo("localhost", "bookdb"),"mongo-context")
+                .Register<Author>(collectionName: "Authors");
+        }
+
+        Author Read() => factory.GetReader<Author>().GetFirst(a => a.index < 2);
+        bool Write(Author author) => factory.GetWriter<Author>().Insert(author);
+        void Create() => factory.GetSchema<Author>().CreateSchema();
+
+        public void SqlCreateWriteAndRead() {
+            // it’s only required because we have two contexts. But if you are working on the same
+            // context, it’s not required
+            factory.SwitchContext("sql-context");
+            Create();	// call it just once, if it doesn’t exists
+            Write(new Author { index = 1, Name = "Isaac Asimov", description = "Sci-fi" });
+            var auther = Read();
+        }
+
+        public void MongoCreateWriteAndRead()
+        {
+            // Notice that the calls are identical
+            factory.SwitchContext("mongo-context");
+            Create();
+            Write(new Author { index = 2, Name = "Heinlein", description = "Sci-fi" });
+            var auther = Read(); 
+        }
+
+        public void PushSqlDataToMongo()
+        {
+            // Inserts data to mongo which has been read from sql
+            var bridge = factory.Bridge("sql-context","mongo-context");
+            bridge.Push<Author, Author>(filter => filter.index == 1, p => p);
+        }
+    }
